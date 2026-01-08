@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Roman Legion Chess - Classic Edition</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+    <style>
+        :root {
+            --bg-color: #1a0f0f;
+            --square-light: #e8dfd1; /* Travertine Marble */
+            --square-dark: #8b2626;  /* Pompeian Red */
+            --accent: #d4af37;      /* Imperial Gold */
+            --danger: #ff4d4d;
+            --white-piece: #f5f5f5; /* Marble White */
+            --black-piece: #3d3d3d; /* Iron/Basalt */
+            --highlight: rgba(212, 175, 55, 0.5);
+            --text: #e8dfd1;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            background-color: var(--bg-color);
+            background-image: 
+                linear-gradient(rgba(0,0,0,0.6), rgba(0,0,0,0.6)),
+                url('https://www.transparenttextures.com/patterns/dark-matter.png');
+            color: var(--text);
+            font-family: 'Times New Roman', serif;
+            overflow: hidden;
+        }
+
+        .container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 15px;
+            padding: 10px;
+            width: 100%;
+        }
+
+        /* Imperial Header */
+        .status-card {
+            background: linear-gradient(135deg, #2c1e1e 0%, #1a0f0f 100%);
+            padding: 15px 40px;
+            border-radius: 4px;
+            border: 2px solid var(--accent);
+            text-align: center;
+            min-width: 300px;
+            box-shadow: 0 0 20px rgba(212, 175, 55, 0.2);
+            position: relative;
+        }
+
+        .status-card::before, .status-card::after {
+            content: '🏛️';
+            position: absolute;
+            top: 50%;
+            transform: translateY(-50%);
+            font-size: 1.5rem;
+        }
+        .status-card::before { left: 15px; }
+        .status-card::after { right: 15px; }
+
+        .status-text {
+            font-size: 1.5rem;
+            font-weight: bold;
+            text-transform: uppercase;
+            letter-spacing: 3px;
+            color: var(--accent);
+        }
+
+        .status-sub {
+            font-size: 0.9rem;
+            opacity: 0.8;
+            margin-top: 5px;
+        }
+
+        /* The Board */
+        .board-container {
+            position: relative;
+            padding: 15px;
+            background: #4a342e;
+            border: 5px solid var(--accent);
+            box-shadow: 0 25px 60px rgba(0,0,0,0.8);
+        }
+
+        #board {
+            display: grid;
+            grid-template-columns: repeat(8, 1fr);
+            grid-template-rows: repeat(8, 1fr);
+            width: 85vw;
+            height: 85vw;
+            max-width: 500px;
+            max-height: 500px;
+            background: #000;
+        }
+
+        .square {
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+        }
+
+        .square.light { background-color: var(--square-light); }
+        .square.dark { background-color: var(--square-dark); }
+        
+        .square.selected { background-color: rgba(212, 175, 55, 0.7) !important; }
+        .square.highlight::after {
+            content: '';
+            position: absolute;
+            width: 25%;
+            height: 25%;
+            background: var(--highlight);
+            border-radius: 50%;
+            border: 2px solid var(--accent);
+        }
+
+        /* Warrior Animations */
+        .piece-container {
+            width: 90%;
+            height: 90%;
+            z-index: 10;
+            pointer-events: none;
+            filter: drop-shadow(0 4px 4px rgba(0,0,0,0.4));
+            animation: warrior-idle 3.5s ease-in-out infinite;
+        }
+
+        @keyframes warrior-idle {
+            0%, 100% { transform: scale(1) translateY(0); }
+            50% { transform: scale(1.02) translateY(-2px); }
+        }
+
+        /* Check Reaction */
+        .panic {
+            animation: retreat 0.4s infinite !important;
+        }
+
+        @keyframes retreat {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-2px) rotate(-1deg); }
+            75% { transform: translateX(2px) rotate(1deg); }
+        }
+
+        /* UI Controls */
+        .controls {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 12px;
+        }
+
+        button {
+            padding: 10px 25px;
+            background: #8b2626;
+            color: white;
+            border: 2px solid var(--accent);
+            font-family: 'Times New Roman', serif;
+            font-weight: bold;
+            text-transform: uppercase;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        button:hover {
+            background: var(--accent);
+            color: #1a0f0f;
+        }
+
+        .toggle-container {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            background: rgba(0,0,0,0.4);
+            padding: 8px 20px;
+            border: 1px solid var(--accent);
+        }
+
+        #ai-overlay {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.4);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            font-weight: bold;
+            color: var(--accent);
+            text-shadow: 0 0 10px black;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <div class="status-card" id="status-card">
+            <div id="status-text" class="status-text">Imperial Chess</div>
+            <div id="status-sub" class="status-sub">Command your Legion, Caesar.</div>
+        </div>
+
+        <div class="board-container">
+            <div id="ai-overlay">📜 Calculating Tactic...</div>
+            <div id="board"></div>
+        </div>
+
+        <div class="controls">
+            <div class="toggle-container">
+                <span>Imperial AI</span>
+                <input type="checkbox" id="ai-toggle" checked onchange="toggleAI()">
+            </div>
+            <button onclick="resetGame()">New Campaign</button>
+            <button onclick="undoMove()">Retreat</button>
+        </div>
+    </div>
+
+    <script>
+        const game = new Chess();
+        const boardEl = document.getElementById('board');
+        const statusText = document.getElementById('status-text');
+        const statusSub = document.getElementById('status-sub');
+        const aiToggle = document.getElementById('ai-toggle');
+        const aiOverlay = document.getElementById('ai-overlay');
+
+        let selectedSquare = null;
+        let possibleMoves = [];
+        let isAiThinking = false;
+
+        const EYES = {
+            neutral: `<g transform="translate(0,0)"><circle cx="44" cy="45" r="2" fill="black" opacity="0.6"/><circle cx="56" cy="45" r="2" fill="black" opacity="0.6"/></g>`,
+            panic: `<g transform="translate(0,0)"><path d="M41 43 L47 47 M47 43 L41 47" stroke="black" stroke-width="1.5"/><path d="M53 43 L59 47 M59 43 L53 47" stroke="black" stroke-width="1.5"/></g>`
+        };
+
+        const PIECE_ASSETS = {
+            // Classic Pawn
+            p: (c, e) => `
+                <svg viewBox="0 0 100 100" class="piece-svg">
+                    <path d="M35 85 L65 85 L60 80 L40 80 Z" fill="${c}" stroke="#000"/>
+                    <path d="M42 80 L45 50 L55 50 L58 80 Z" fill="${c}" stroke="#000"/>
+                    <circle cx="50" cy="45" r="12" fill="${c}" stroke="#000"/>
+                    ${e}
+                </svg>`,
+            // Classic Rook
+            r: (c, e) => `
+                <svg viewBox="0 0 100 100" class="piece-svg">
+                    <path d="M30 85 L70 85 L65 80 L35 80 Z" fill="${c}" stroke="#000"/>
+                    <rect x="38" y="40" width="24" height="40" fill="${c}" stroke="#000"/>
+                    <path d="M32 40 L68 40 L68 25 L60 25 L60 30 L55 30 L55 25 L45 25 L45 30 L40 30 L40 25 L32 25 Z" fill="${c}" stroke="#000"/>
+                    ${e}
+                </svg>`,
+            // Classic Knight (Improved Horse Design)
+            n: (c, e) => `
+                <svg viewBox="0 0 100 100" class="piece-svg">
+                    <path d="M35 85 L65 85 L60 80 L40 80 Z" fill="${c}" stroke="#000"/>
+                    <path d="M40 80 C 35 65 35 45 45 25 C 48 20 58 20 62 25 C 72 35 68 55 58 55 C 65 65 60 80 60 80 Z" fill="${c}" stroke="#000"/>
+                    <path d="M45 28 L40 15 L52 25" fill="${c}" stroke="#000"/> <!-- Ear -->
+                    <path d="M62 25 Q 75 35 60 45" fill="none" stroke="#000" stroke-width="1.5" opacity="0.4"/> <!-- Snout line -->
+                    ${e}
+                </svg>`,
+            // Classic Bishop
+            b: (c, e) => `
+                <svg viewBox="0 0 100 100" class="piece-svg">
+                    <path d="M35 85 L65 85 L60 80 L40 80 Z" fill="${c}" stroke="#000"/>
+                    <path d="M42 80 L45 55 L55 55 L58 80 Z" fill="${c}" stroke="#000"/>
+                    <path d="M50 25 C 40 25 38 45 38 55 C 38 65 50 65 50 65 C 50 65 62 65 62 55 C 62 45 60 25 50 25" fill="${c}" stroke="#000"/>
+                    <path d="M55 35 L45 45" stroke="#000" stroke-width="2"/>
+                    <circle cx="50" cy="22" r="3" fill="${c}" stroke="#000"/>
+                    ${e}
+                </svg>`,
+            // Classic Queen
+            q: (c, e) => `
+                <svg viewBox="0 0 100 100" class="piece-svg">
+                    <path d="M30 85 L70 85 L65 80 L35 80 Z" fill="${c}" stroke="#000"/>
+                    <path d="M38 80 L42 50 L58 50 L62 80 Z" fill="${c}" stroke="#000"/>
+                    <path d="M35 50 L30 30 L40 40 L50 25 L60 40 L70 30 L65 50 Z" fill="${c}" stroke="#000"/>
+                    <circle cx="50" cy="22" r="4" fill="${c}" stroke="#000"/>
+                    ${e}
+                </svg>`,
+            // Classic King
+            k: (c, e) => `
+                <svg viewBox="0 0 100 100" class="piece-svg">
+                    <path d="M30 85 L70 85 L65 80 L35 80 Z" fill="${c}" stroke="#000"/>
+                    <path d="M38 80 L42 45 L58 45 L62 80 Z" fill="${c}" stroke="#000"/>
+                    <path d="M35 45 Q50 35 65 45 L65 30 Q50 20 35 30 Z" fill="${c}" stroke="#000"/>
+                    <path d="M50 15 L50 28 M45 22 L55 22" stroke="#000" stroke-width="3"/>
+                    ${e}
+                </svg>`
+        };
+
+        function renderBoard() {
+            boardEl.innerHTML = '';
+            const boardState = game.board();
+            const inCheck = game.in_check();
+            const turn = game.turn();
+
+            for (let r = 0; r < 8; r++) {
+                for (let c = 0; c < 8; c++) {
+                    const squareCode = String.fromCharCode(97 + c) + (8 - r);
+                    const piece = boardState[r][c];
+                    const squareDiv = document.createElement('div');
+                    
+                    squareDiv.className = `square ${(r + c) % 2 === 0 ? 'light' : 'dark'}`;
+                    squareDiv.dataset.square = squareCode;
+                    squareDiv.onclick = () => onSquareClick(squareCode);
+
+                    if (piece) {
+                        const container = document.createElement('div');
+                        let emotion = EYES.neutral;
+                        
+                        if (piece.type === 'k' && inCheck && piece.color === turn) {
+                            container.className = 'piece-container panic';
+                            emotion = EYES.panic;
+                        } else {
+                            container.className = 'piece-container';
+                        }
+
+                        const color = piece.color === 'w' ? 'var(--white-piece)' : 'var(--black-piece)';
+                        container.innerHTML = PIECE_ASSETS[piece.type](color, emotion);
+                        squareDiv.appendChild(container);
+                    }
+                    boardEl.appendChild(squareDiv);
+                }
+            }
+        }
+
+        async function onSquareClick(square) {
+            if (isAiThinking) return;
+
+            const piece = game.get(square);
+            const move = possibleMoves.find(m => m.to === square);
+
+            if (move) {
+                executeMove(move);
+            } else if (piece && piece.color === game.turn()) {
+                selectPiece(square);
+            } else {
+                deselect();
+            }
+        }
+
+        function selectPiece(square) {
+            deselect();
+            selectedSquare = square;
+            possibleMoves = game.moves({ square, verbose: true });
+            
+            document.querySelector(`[data-square="${square}"]`).classList.add('selected');
+            possibleMoves.forEach(m => {
+                document.querySelector(`[data-square="${m.to}"]`).classList.add('highlight');
+            });
+        }
+
+        function deselect() {
+            selectedSquare = null;
+            possibleMoves = [];
+            document.querySelectorAll('.square').forEach(el => {
+                el.classList.remove('selected', 'highlight');
+            });
+        }
+
+        function executeMove(move) {
+            const result = game.move(move);
+            if (result) {
+                deselect();
+                updateUI();
+                
+                if (aiToggle.checked && !game.game_over()) {
+                    triggerAi();
+                }
+            }
+        }
+
+        function triggerAi() {
+            isAiThinking = true;
+            aiOverlay.style.display = 'flex';
+            
+            setTimeout(() => {
+                const moves = game.moves();
+                const captures = moves.filter(m => m.includes('x'));
+                const bestMove = captures.length > 0 ? captures[0] : moves[Math.floor(Math.random() * moves.length)];
+                
+                game.move(bestMove);
+                isAiThinking = false;
+                aiOverlay.style.display = 'none';
+                updateUI();
+            }, 800);
+        }
+
+        function updateUI() {
+            renderBoard();
+            const turn = game.turn() === 'w' ? "Rome" : "The Barbarians";
+            
+            if (game.in_checkmate()) {
+                statusText.innerText = "Victory!";
+                statusSub.innerText = `The Empire has fallen. ${game.turn() === 'b' ? 'Rome' : 'The Rebels'} won.`;
+                document.getElementById('status-card').style.borderColor = "var(--danger)";
+            } else if (game.in_check()) {
+                statusText.innerText = "Siege!";
+                statusSub.innerText = turn === "Rome" ? "Caesar is in danger!" : "The enemy King trembles.";
+                document.getElementById('status-card').style.borderColor = "var(--danger)";
+            } else {
+                statusText.innerText = `${turn}'s Turn`;
+                statusSub.innerText = "The legions await your command.";
+                document.getElementById('status-card').style.borderColor = "var(--accent)";
+            }
+        }
+
+        function resetGame() {
+            game.reset();
+            updateUI();
+        }
+
+        function undoMove() {
+            game.undo();
+            if (aiToggle.checked) game.undo();
+            updateUI();
+        }
+
+        function toggleAI() {
+            if (aiToggle.checked && game.turn() === 'b') triggerAi();
+        }
+
+        window.onload = renderBoard;
+    </script>
+</body>
+</html>
